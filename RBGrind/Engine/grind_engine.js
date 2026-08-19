@@ -277,6 +277,31 @@ const topEligible = (b) => (b.fam==='soul' && !b.noTop) || b.id==='bynsoul';
 // validOutDeg, entryName's family check, landsFakie, _v3ao, the away-roll,
 // switch-up transitions — uses rotFam(base) instead of the raw base.fam.
 const rotFam = (b) => (b.fam==='soul' || b.id==='bynsoul') ? 'soul' : b.fam;
+
+// Population-fraction normalization: Switch is legal on every trick, while
+// Negative/Rough/Tough/Christ/Antichrist/Topside are only legal on a subset (souls,
+// single-foot grinds, etc). At equal slider values that dilutes the gated ones well
+// below their number while Switch lands at its full slider rate — Switch (and
+// anything stacked with it) then feels dramatically overrepresented. Scaling each
+// gated modifier's roll by 1/eligibleFraction (within the currently enabled pool)
+// makes every slider mean the same thing: "this % of ALL generated tricks",
+// uniformly, Switch included (which needs no scaling — already ~100% eligible).
+// Module scope so generateTrick and enumerateVariants share ONE definition —
+// see effPct below for why that matters.
+const modFracs = (pool) => {
+  const frac = (test) => { const n = pool.filter(test).length; return n / pool.length; };
+  return { fTop: frac(topEligible) || 1,
+           fNeg: frac(b => NEG_OK.has(b.id) && !b.noNeg) || 1,
+           fRT:  frac(b => RT_OK.has(b.id) && !b.noRT) || 1,
+           fCA:  frac(b => isSingleFoot(b)) || 1 };
+};
+// The EFFECTIVE percentage a slider rolls at after that scaling — i.e. the number
+// roll() actually sees. The generator rolls it; the enumerator reads the same
+// number to decide whether a modifier is optional or forced. Sharing this one
+// definition is what stops "60% that normalizes to 100%" from being always-on in
+// generateTrick while enumerateVariants still lists the impossible absent case
+// (which is what fed unreachable variants into Hide Landed's pool).
+const effPct = (slider, fEligible) => Math.min(100, slider / fEligible);
 function generateTrick(F) {
   const { spins:SP, sliders:SL } = F;
   const pool = BASE.filter(b => {
@@ -291,20 +316,10 @@ function generateTrick(F) {
   // topside eligibility defined at module scope (topEligible, above) so both
   // generateTrick and enumerateVariants use the identical rule.
 
-  // Population-fraction normalization: Switch is legal on every trick, while
-  // Negative/Rough/Tough/Christ/Antichrist/Topside are only legal on a subset (souls,
-  // single-foot grinds, etc). At equal slider values that dilutes the gated ones well
-  // below their number while Switch lands at its full slider rate — Switch (and
-  // anything stacked with it) then feels dramatically overrepresented. Scaling each
-  // gated modifier's roll by 1/eligibleFraction (within the currently enabled pool)
-  // makes every slider mean the same thing: "this % of ALL generated tricks",
-  // uniformly, Switch included (which needs no scaling — already ~100% eligible).
-  const frac = (test) => { const n = pool.filter(test).length; return n / pool.length; };
-  const fTop = frac(topEligible) || 1;
-  const fNeg = frac(b => NEG_OK.has(b.id) && !b.noNeg) || 1;
-  const fRT  = frac(b => RT_OK.has(b.id) && !b.noRT) || 1;
-  const fCA  = frac(b => isSingleFoot(b)) || 1;
-  const scaledRoll = (slider, fEligible) => slider > 0 && roll(Math.min(100, slider / fEligible));
+  // Population-fraction normalization (see modFracs/effPct at module scope —
+  // enumerateVariants reads the identical numbers so the two can't drift).
+  const { fTop, fNeg, fRT, fCA } = modFracs(pool);
+  const scaledRoll = (slider, fEligible) => slider > 0 && roll(effPct(slider, fEligible));
 
   const base = pick(pool);
   // Rotation family: 'soul' for real souls AND Byn Soul (see rotFam) — this
@@ -360,11 +375,18 @@ function enumerateVariants(F) {
     if(validInDeg(rotFam(b), SP.inMin, SP.inMax).length === 0) return false;
     return true;
   });
-  const opts = (cond) => cond ? [false, true] : [false];   // [absent] or [absent, present]
-  // Slider-aware version (v3.02 fix): at 100% a modifier is FORCED ON (drop the absent
+  // Slider-aware options (v3.02 fix): at 100% a modifier is FORCED ON (drop the absent
   // case), at 1-99% both cases are possible, at 0% (or ineligible) only absent. Mirrors
   // generateTrick, where roll(100) is always true. `eligible` gates by base/rule.
+  // EVERY probability in here goes through optsP — the plain Fakie In /
+  // Rewind Out sliders used to keep their absent case even at 100%, so the
+  // enumerator offered variants generateTrick could never roll (Hide Landed then
+  // "fell back" to an impossible trick instead of reporting the pool complete).
   const optsP = (eligible, pct) => !eligible ? [false] : (pct >= 100 ? [true] : (pct > 0 ? [false, true] : [false]));
+  // Gated sliders are scaled by population fraction before rolling, so read the
+  // same effective percentage generateTrick rolls at, not the raw slider.
+  const { fTop, fNeg, fRT, fCA } = modFracs(bases);
+  const optsS = (eligible, slider, fEligible) => optsP(eligible, effPct(slider, fEligible));
   // Mutually-exclusive pair (rough/tough, christ/antichrist). Returns [a,b] combos.
   // v3.02: if EITHER slider is 100%, the "neither" (plain) case is dropped — one of them
   // must appear. Both at 100% → keep both singles, drop plain (can't force both at once).
@@ -391,27 +413,27 @@ function enumerateVariants(F) {
     // bug this project has hit before with Hide Landed).
     const fam = rotFam(base);
     const inDegs = validInDeg(fam, SP.inMin, SP.inMax);
-    const fakieOpts = opts(SP.fakieIn > 0);
+    const fakieOpts = optsP(true, SP.fakieIn);
     const awayOpts = fam==='soul' ? (SP.truespin ? [false,true] : [false]) : [false,true];
-    const topOpts = optsP(topEligible(base), SL.topside);
+    const topOpts = optsS(topEligible(base), SL.topside, fTop);
     for(const inDeg of inDegs)
     for(const fakieIn of fakieOpts)
     for(const away of awayOpts)
     for(const top of topOpts) {
       // negative: only when eligible and not topside
-      const negOpts = optsP(NEG_OK.has(base.id) && !base.noNeg && !top, SL.negative);
+      const negOpts = optsS(NEG_OK.has(base.id) && !base.noNeg && !top, SL.negative, fNeg);
       for(const neg of negOpts) {
         // rough/tough: eligible, not topside; mutually exclusive on a single soul plate
         const rtEligible = RT_OK.has(base.id) && !base.noRT && !top;
-        const rtCombos = pairP(rtEligible, SL.rough, rtEligible, SL.tough);
+        const rtCombos = pairP(rtEligible, effPct(SL.rough, fRT), rtEligible, effPct(SL.tough, fRT));
         for(const [rough,tough] of rtCombos) {
           // christ/antichrist: single-foot only, blocked by neg/rough/tough, mutually exclusive
           const caEligible = !neg && !rough && !tough && isSingleFoot(base);
-          const caCombos = pairP(caEligible, SL.christ, caEligible, SL.antichrist);
+          const caCombos = pairP(caEligible, effPct(SL.christ, fCA), caEligible, effPct(SL.antichrist, fCA));
           for(const [christ,antichrist] of caCombos)
           for(const sw of optsP(true, SL.switch))
           for(const outDeg of outDegs(fam))
-          for(const rewind of (outDeg>0 && SP.rewindOut>0 ? [false,true] : [false])) {
+          for(const rewind of optsP(outDeg>0, SP.rewindOut)) {
             out.push({ baseId:base.id, fam, entry:{inDeg,fakieIn,away,top}, mods:{neg,rough,tough,christ,antichrist,sw}, exit:{outDeg,rewind} });
           }
         }
@@ -744,15 +766,31 @@ function generateChain(F) {
   if(!first) return null;
   first.exit = { outDeg:0, rewind:false };
 
-  // Grind 2: the grind we switch into.
-  const base = generateTrick(F);
+  // Grind 2: the grind we switch into — but ONLY from a family that actually has
+  // a transition degree inside the user's Switch-Up range. Picking grind 2 freely
+  // and clipping afterwards is what used to emit a 90 out of a 180-only range
+  // (the old `: (first.fam===fam ? 0 : 90)` fallback silently left the range on
+  // roughly half of all chains). If neither family can be reached in range —
+  // or the enabled tricks contain none of the family that can — there is simply
+  // no chain to generate, and the caller reports an empty pool.
+  const famReachable = (want) => validSwitchDeg(first.fam, want, SP.suMin, SP.suMax).length > 0;
+  const soulOK = famReachable('soul'), grooveOK = famReachable('groove');
+  if(!soulOK && !grooveOK) return null;
+  // Restrict the pool by rotation family (rotFam, so Byn Soul counts as a soul —
+  // same dispatch every other rotation site uses) when only one family is legal.
+  const famOnly = (want) => {
+    const tricks = { ...F.tricks };
+    BASE.forEach(b => { if(rotFam(b) !== want) tricks[b.id] = false; });
+    return { ...F, tricks };
+  };
+  const base = generateTrick((soulOK && grooveOK) ? F : famOnly(soulOK ? 'soul' : 'groove'));
   if(!base) return null;
   const fam = base.fam;
 
   // Transition degree from the family-PAIR-aware menu (same-family 0/180/360,
   // cross-family soul↔groove 90/270/450), clipped to the user's Switch-Up range.
-  const opts = validSwitchDeg(first.fam, fam, SP.suMin, SP.suMax);
-  const suDeg = opts.length ? pick(opts) : (first.fam===fam ? 0 : 90);
+  // Guaranteed non-empty by the famReachable gate above.
+  const suDeg = pick(validSwitchDeg(first.fam, fam, SP.suMin, SP.suMax));
   // toward (AO/Frontside) vs away/blind (Truespin/Backside). Random for variety;
   // if Truespin is OFF, only the toward direction is used.
   const away = SP.truespin ? (Math.random()<0.5) : false;
@@ -1310,7 +1348,7 @@ const fmtDate = (ts) => {
 
 // NATIVE BRIDGE (iOS) — appended below the untouched engine slice.
 // Everything above this line is byte-identical to rb-trick-gen-v4.jsx
-// lines 3–1291. Everything below is the Swift↔JS boundary: each function
+// lines 3–1342. Everything below is the Swift↔JS boundary: each function
 // takes and returns JSON strings. Swift owns persistence and UI; this layer
 // owns engine calls AND the list-mutation invariants (landed/working/skipped
 // exclusivity), ported verbatim from the web App() handlers.
