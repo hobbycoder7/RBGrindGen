@@ -292,6 +292,31 @@ enum StoreSelfTest {
             let sp3 = GrindIntentLogic.spokenForm("Backside forward out")
             print("RBG-INTENTTEST: spokenForm leaves spelled words alone → \(sp3 == "Backside forward out" ? "PASS" : "FAIL")")
 
+            // Siri must not hand back the trick it just spoke. Two tricks, every
+            // spin and modifier zeroed ⇒ exactly two possible grinds, so with the
+            // on-screen signature passed through, generating twice has to
+            // alternate. (Before, Siri passed no signature at all and could
+            // repeat itself indefinitely on a small pool.)
+            store.resetAll()
+            store.zeroSliders()
+            store.filters.tricks = store.filters.tricks.mapValues { _ in false }
+            store.filters.tricks["soul"] = true
+            store.filters.tricks["makio"] = true
+            // Ten rounds, not one: on a two-trick pool a broken build still
+            // alternates half the time by luck, so a single round would pass
+            // ~50% of the time with the signature not passed at all.
+            _ = GrindIntentLogic.generateDialog()
+            var previousSig = store.currentResult?.sig
+            var repeats = 0
+            for _ in 0..<10 {
+                _ = GrindIntentLogic.generateDialog()
+                let sig = store.currentResult?.sig
+                if sig == nil || sig == previousSig { repeats += 1 }
+                previousSig = sig
+            }
+            print("RBG-INTENTTEST: back-to-back Siri generates never repeat (10 rounds) → \(repeats == 0 ? "PASS" : "FAIL") repeats=\(repeats)")
+            store.resetAll()
+
             // exit wording through the full store→engine→Siri path:
             // soul-only pool, forced 0° in / 180° out ⇒ deterministic "Soul fakie out"
             store.resetAll()
@@ -347,6 +372,23 @@ enum StoreSelfTest {
             print("RBG-DEVTEST: zero out → sliders=\(allZero) spins+truespin=\(spinsZero) togglesUntouched=\(untouched) persisted=\(persistedZero) \(allZero && spinsZero && untouched && persistedZero ? "PASS" : "FAIL")")
             let zr = store.generate()
             print("RBG-DEVTEST: still generates after zero out → \"\(zr?.short?.main ?? "nil")\" \(zr?.status == "ok" ? "PASS" : "FAIL")")
+
+            // Malformed-payload guard: the engine must refuse to answer garbage
+            // with empty lists, and the store must refuse to persist an
+            // all-empty replacement while it's holding real history. One bad
+            // round trip used to be enough to wipe everything.
+            store.resetAll()
+            store.progAction("markLanded", id: "makio")
+            store.progAction("markLanded", id: "soul")
+            let heldBefore = store.landed.count
+            let engineRefused = GrindEngine.shared.callJSON("nativeProgAction", "{broken")?.contains("bad-payload") == true
+            let storeRefused = store.applyListsResult("{\"landed\":[],\"working\":[],\"skipped\":[],\"progSkip\":[]}") == false
+            let survived = store.landed.count == heldBefore
+            print("RBG-DEVTEST: wipe guard → engineRefused=\(engineRefused) storeRefused=\(storeRefused) landedKept=\(store.landed.count)/\(heldBefore) \(engineRefused && storeRefused && survived ? "PASS" : "FAIL")")
+            // …but unmarking the LAST remaining entry must still work.
+            store.progAction("unmark", id: "makio")
+            let lastOneOK = store.progAction("unmark", id: "soul") && store.landed.isEmpty
+            print("RBG-DEVTEST: unmarking the last landed tile still empties the list → \(lastOneOK ? "PASS" : "FAIL")")
             store.resetAll()
 
         case "seed":

@@ -149,15 +149,40 @@ final class AppStore {
 
     /// Apply a JS mutation result — an object holding any of
     /// `landed` / `working` / `skipped` / `progSkip` as full replacement arrays.
-    func applyListsResult(_ json: String) {
+    /// Returns false (changing nothing) when the engine reported an error or
+    /// the result fails the wipe guard below.
+    @discardableResult
+    func applyListsResult(_ json: String) -> Bool {
         guard let obj = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
             print("[AppStore] unparseable lists result")
-            return
+            return false
+        }
+        if let error = obj["error"] {
+            print("[AppStore] engine rejected the mutation: \(error)")
+            return false
+        }
+        guard !wipesEverything(obj) else {
+            print("[AppStore] refused a lists result that would empty every list")
+            return false
         }
         if let arr = obj["landed"], let s = Self.stringify(arr) { setLanded(s) }
         if let arr = obj["working"], let s = Self.stringify(arr) { setWorking(s) }
         if let arr = obj["skipped"], let s = Self.stringify(arr) { setSkipped(s) }
         if let arr = obj["progSkip"], let s = Self.stringify(arr) { setProgSkip(s) }
+        return true
+    }
+
+    /// Belt-and-braces against a mutation result that clears all four lists at
+    /// once. No real action can do that from more than one held entry — every
+    /// mark/unmark/skip/unskip moves a single entry — so an all-empty
+    /// replacement while we're holding two or more is a malformed round trip,
+    /// not a user action. (Holding exactly one IS legitimately emptiable: the
+    /// last entry being unmarked. `resetAll()` doesn't come through here.)
+    private func wipesEverything(_ obj: [String: Any]) -> Bool {
+        guard landed.count + working.count + skipped.count + progSkip.count > 1 else { return false }
+        let keys = ["landed", "working", "skipped", "progSkip"]
+        guard keys.allSatisfy({ obj[$0] != nil }) else { return false }
+        return keys.allSatisfy { ((obj[$0] as? [Any]) ?? [1]).isEmpty }
     }
 
     private static func stringify(_ value: Any) -> String? {
@@ -187,8 +212,7 @@ final class AppStore {
         guard let out = GrindEngine.shared.callJSON("nativeProgAction", "{\(parts.joined(separator: ","))}") else {
             return false
         }
-        applyListsResult(out)
-        return true
+        return applyListsResult(out)
     }
 
     /// Remove one entry by signature from 'landed' | 'working' | 'skipped'.

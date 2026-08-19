@@ -63,38 +63,37 @@ key on the transition, `suRewind` in both filter defaults, and the Swift
 Old saves that still carry `"suRewind":40` are harmless — `nativeMergeFilters`
 spreads saved over defaults and Swift ignores unknown keys on decode.
 
-## Open — small, no ruling needed
+## Done — the two small fixes
 
-### 3. `nativeProgAction` malformed-payload guard
+### 3. `nativeProgAction` malformed-payload guard — fixed
 
-`__parse` turns malformed JSON into `{}`, and `nativeProgAction` is the **only**
-list mutator with a permissive `(P.lists && P.lists.landed) || []` guard — so
-it answers a garbage payload with a *successful-looking* `{"landed":[],
-"working":[],"skipped":[],"progSkip":[]}`, which `AppStore.applyListsResult`
-then persists over the real lists. The other four mutators read `P.lists.landed`
-bare, throw, and safely return nil.
+`__parse` turns malformed JSON into `{}`, and `nativeProgAction` was the only
+list mutator with a permissive `(P.lists && P.lists.landed) || []` guard — so it
+answered a garbage payload with a successful-looking
+`{"landed":[],"working":[],"skipped":[],"progSkip":[]}` that `applyListsResult`
+then persisted over the real lists. It now validates the payload and returns
+`{"error":"bad-payload"}`, mutating nothing.
 
-Reproduce: `nativeProgAction('{broken')`.
+Swift got a second layer: `applyListsResult` returns a `Bool`, refuses any
+result carrying an `error`, and refuses an all-empty replacement of all four
+lists while holding **more than one** entry. The "more than one" matters —
+every action moves at most a single entry, so going from 2+ to all-empty can't
+be a real user action, while going from exactly 1 to empty legitimately is
+(unmarking your last tile). `resetAll()` doesn't route through here.
 
-Not currently reachable — every write goes out through `JSONSerialization`, so
-the app can't author malformed JSON itself; it needs UserDefaults to be corrupt
-already. Worth fixing anyway because it's cheap and the failure is total:
+Both directions are pinned in `RBG_STORETEST=devtest`.
 
-- make `nativeProgAction` reject a payload with no `lists` (return the input
-  unchanged, or an explicit `{error}`) instead of treating missing as empty;
-- have `AppStore.applyListsResult` refuse a result that claims to replace all
-  four lists with empties when the current lists aren't empty.
+### 4. Siri repeat-avoidance — fixed
 
-### 4. Siri generation doesn't avoid repeating the current trick
+`generateDialog`, `switchUpDialog`, and the post-mark roll in `advanceDialog`
+now all pass the on-screen signature, matching what the Generator screen has
+always done (`generateSwitchUp` gained a `currentSig` parameter to allow it).
+Both engine branches — Hide Landed on and off — honour it.
 
-`AppStore.generate(currentSig:extraSkipSig:)` takes a sig to avoid, and the
-Generator screen passes one. `GrindIntentLogic.generateDialog()` /
-`switchUpDialog()` call `store.generate()` / `store.generateSwitchUp()` bare,
-so with a restricted pool Siri can hand back the trick it just spoke. Pass
-`AppStore.shared.currentResult?.sig` through both paths; the engine's existing
-one-item fallback already covers a pool of size 1.
-
----
+Pinned in `RBG_STORETEST=intenttest` with a ten-round check on a two-trick
+pool. Verified discriminating: reverting the fix makes it fail (repeats=6 of
+10), which a single-round check would not have caught, since a two-trick pool
+alternates half the time by luck.
 
 ## Audit findings deliberately closed — don't reopen
 

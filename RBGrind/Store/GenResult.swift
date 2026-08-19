@@ -81,14 +81,14 @@ extension AppStore {
     /// mode — bypasses Practice/Work-On Only and Single without persisting
     /// the override (the in-app Generator toggle is left exactly as it was).
     /// Used by the "Switch Up Grind" Siri phrase.
-    func generateSwitchUp() -> GenResult? {
+    func generateSwitchUp(currentSig: String? = nil) -> GenResult? {
         var overridden = filters
         overridden.switchUp = 2
         overridden.practice = false
         overridden.workOnly = false
         guard let data = try? JSONEncoder().encode(overridden),
               let json = String(data: data, encoding: .utf8) else { return nil }
-        return generate(filtersJSON: json, currentSig: nil, extraSkipSig: nil)
+        return generate(filtersJSON: json, currentSig: currentSig, extraSkipSig: nil)
     }
 
     private func generate(filtersJSON: String, currentSig: String?, extraSkipSig: String?) -> GenResult? {
