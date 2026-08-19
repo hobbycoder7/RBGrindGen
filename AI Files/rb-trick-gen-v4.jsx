@@ -796,7 +796,6 @@ function generateChain(F) {
   // toward (AO/Frontside) vs away/blind (Truespin/Backside). Random for variety;
   // if Truespin is OFF, only the toward direction is used.
   const away = SP.truespin ? (Math.random()<0.5) : false;
-  const rewind = suDeg>0 && SP.suRewind>0 && roll(SP.suRewind);
 
   // Set grind 2's ENTRY so computeDisplay names it from the transition alone.
   // The transition's rotation determines the AO/Truespin/Fakie label — grind 1's
@@ -812,7 +811,7 @@ function generateChain(F) {
     base.entry = { inDeg: fam==='soul' ? soulFloor : grooveFloor, fakieIn:false, away:false, top: base.entry.top };
   }
 
-  return { tricks: [first, base], transitions: [{ suDeg, away, rewind }] };
+  return { tricks: [first, base], transitions: [{ suDeg, away }] };
 }
 
 // The core name of a single grind WITHOUT its own exit/landing suffix — used for
@@ -897,14 +896,14 @@ const makeInitFilters = (testMode = false) => {
   if (testMode) {
     return {
       tricks, testMode:true,
-      spins: { inMin:0, inMax:540, outMin:0, outMax:540, fakieIn:50, truespin:true, rewindOut:40, suMin:0, suMax:540, suRewind:40 },
+      spins: { inMin:0, inMax:540, outMin:0, outMax:540, fakieIn:50, truespin:true, rewindOut:40, suMin:0, suMax:540 },
       sliders: { switch:50, topside:50, negative:50, christ:40, antichrist:40, rough:50, tough:50 },
       hideLanded:false, practice:false, workOnly:false, specialFirst:true, switchUp:0, practiceScope:'all',
     };
   }
   return {
     tricks, testMode:false,
-    spins: { inMin:0, inMax:270, outMin:0, outMax:270, fakieIn:10, truespin:true, rewindOut:10, suMin:0, suMax:180, suRewind:10 },
+    spins: { inMin:0, inMax:270, outMin:0, outMax:270, fakieIn:10, truespin:true, rewindOut:10, suMin:0, suMax:180 },
     sliders: { switch:5, topside:5, negative:5, christ:5, antichrist:5, rough:5, tough:5 },
     hideLanded:true, practice:false, workOnly:false, specialFirst:true, switchUp:0, practiceScope:'all',
   };
@@ -2464,9 +2463,6 @@ function FilterSheet({ page, setPage, filters, setFilters, setSlider, setSpin, t
               <SheetLabel>Switch-Up Spins</SheetLabel>
               <div style={{ fontSize:12, color:C.muted, marginBottom:10, lineHeight:1.4 }}>Transition spin between the two grinds in a Double switch-up.</div>
               <RangeSlider min={filters.spins.suMin} max={filters.spins.suMax} onChange={(lo,hi)=>setFilters(f=>({...f,spins:{...f.spins,suMin:lo,suMax:hi}}))}/>
-              <div style={{ marginTop:6 }}>
-                <SliderRow label="Rewind" value={filters.spins.suRewind} onChange={v=>setSpin('suRewind',v)}/>
-              </div>
 
               <div style={{height:14}}/>
               <SheetLabel>Out Spins</SheetLabel>

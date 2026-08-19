@@ -259,7 +259,7 @@ final class AppStore {
         var f = filters
         f.spins = .init(inMin: 0, inMax: 0, outMin: 0, outMax: 0,
                         fakieIn: 0, truespin: false, rewindOut: 0,
-                        suMin: 0, suMax: 0, suRewind: 0)
+                        suMin: 0, suMax: 0)
         f.sliders = .init(switch: 0, topside: 0, negative: 0, christ: 0, antichrist: 0, rough: 0, tough: 0)
         filters = f
     }

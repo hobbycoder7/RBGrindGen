@@ -794,7 +794,6 @@ function generateChain(F) {
   // toward (AO/Frontside) vs away/blind (Truespin/Backside). Random for variety;
   // if Truespin is OFF, only the toward direction is used.
   const away = SP.truespin ? (Math.random()<0.5) : false;
-  const rewind = suDeg>0 && SP.suRewind>0 && roll(SP.suRewind);
 
   // Set grind 2's ENTRY so computeDisplay names it from the transition alone.
   // The transition's rotation determines the AO/Truespin/Fakie label — grind 1's
@@ -810,7 +809,7 @@ function generateChain(F) {
     base.entry = { inDeg: fam==='soul' ? soulFloor : grooveFloor, fakieIn:false, away:false, top: base.entry.top };
   }
 
-  return { tricks: [first, base], transitions: [{ suDeg, away, rewind }] };
+  return { tricks: [first, base], transitions: [{ suDeg, away }] };
 }
 
 // The core name of a single grind WITHOUT its own exit/landing suffix — used for
@@ -895,14 +894,14 @@ const makeInitFilters = (testMode = false) => {
   if (testMode) {
     return {
       tricks, testMode:true,
-      spins: { inMin:0, inMax:540, outMin:0, outMax:540, fakieIn:50, truespin:true, rewindOut:40, suMin:0, suMax:540, suRewind:40 },
+      spins: { inMin:0, inMax:540, outMin:0, outMax:540, fakieIn:50, truespin:true, rewindOut:40, suMin:0, suMax:540 },
       sliders: { switch:50, topside:50, negative:50, christ:40, antichrist:40, rough:50, tough:50 },
       hideLanded:false, practice:false, workOnly:false, specialFirst:true, switchUp:0, practiceScope:'all',
     };
   }
   return {
     tricks, testMode:false,
-    spins: { inMin:0, inMax:270, outMin:0, outMax:270, fakieIn:10, truespin:true, rewindOut:10, suMin:0, suMax:180, suRewind:10 },
+    spins: { inMin:0, inMax:270, outMin:0, outMax:270, fakieIn:10, truespin:true, rewindOut:10, suMin:0, suMax:180 },
     sliders: { switch:5, topside:5, negative:5, christ:5, antichrist:5, rough:5, tough:5 },
     hideLanded:true, practice:false, workOnly:false, specialFirst:true, switchUp:0, practiceScope:'all',
   };
@@ -1348,7 +1347,7 @@ const fmtDate = (ts) => {
 
 // NATIVE BRIDGE (iOS) — appended below the untouched engine slice.
 // Everything above this line is byte-identical to rb-trick-gen-v4.jsx
-// lines 3–1342. Everything below is the Swift↔JS boundary: each function
+// lines 3–1341. Everything below is the Swift↔JS boundary: each function
 // takes and returns JSON strings. Swift owns persistence and UI; this layer
 // owns engine calls AND the list-mutation invariants (landed/working/skipped
 // exclusivity), ported verbatim from the web App() handlers.

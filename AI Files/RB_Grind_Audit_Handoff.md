@@ -34,59 +34,34 @@ so it's now `grind_engine.js` 1–1340 ≡ `rb-trick-gen-v4.jsx` 3–1342.
 
 ---
 
-## Open — needs Jim's ruling first
+## Resolved by Jim — both controls removed
 
-These are two controls in Settings that currently do nothing. Both are
-**product decisions, not bug reports**: implement, or remove the control.
-Don't pick one unilaterally.
+Ruling (2026-08-19): **remove both, they're leftovers.** Done — see the commit
+below. Kept here so nobody re-adds them thinking they were an oversight.
 
-### 1. "Special Names First"
+### "Special Names First" — iOS toggle removed
 
-**Evidence.** Across 4000 generated tricks, flipping the flag changed the
-displayed name **zero** times. Every generator-valid trick takes the
-`v3Valid` branch in `computeDisplay`, where `main = buildTech()`
-unconditionally; the flag only reaches `sub`, and the iOS UI renders only
-`display.main`. The `else if (special && !usedNeg)` branch that honours it
-(`main=buildSpecial()`) is unreachable for anything the generator produces.
+It changed the displayed name zero times in 4000 generated tricks: every
+generator-valid trick takes the `v3Valid` branch in `computeDisplay`, where
+`main = buildTech()` unconditionally, and the flag only reached `sub`, which
+the iOS UI never renders. The toggle and its now-empty "Display" section
+header are gone from `FilterSheetView`.
 
-**The question for Jim:** is one naming order now the intended one — i.e. did
-V3 naming absorb the special-name-first idea and make the toggle vestigial —
-or should the toggle still visibly reorder the name (e.g. "Soyale" vs "AO
-Royale" as the headline)? Ask in those terms; the answer is a naming ruling,
-which is his call, and the tree/vocabulary rules apply.
+`specialFirst` **stays** in `Filters` and in the filters object — it is NOT
+dead there: the bridge passes it into `computeDisplay`, and the web app still
+renders `sub`. Only the iOS control went away.
 
-- **If implement:** the V3 branch needs a second naming order and `main`
-  selected from the flag, in the canonical `.jsx`. Non-trivial — V3 already
-  resolved aliases, so "special first" has to be re-derived rather than just
-  swapped with `sub`.
-- **If remove:** drop the row at `RBGrind/UI/FilterSheetView.swift:133` and
-  decide whether `specialFirst` stays in `Filters` (it's persisted under the
-  web app's `rbrg_filters`, and the web app still reads it — leaving the field
-  and dropping only the iOS control is the lower-risk move).
+### Switch-Up "Rewind" — removed end to end
 
-### 2. Switch-Up "Rewind"
+`generateChain` rolled it into `transitions[0].rewind` and nothing ever read
+it; naming and `chainLanding` both read `last.exit.rewind`, which is the
+separate Rewind Out slider. Genuinely dead, so it came out everywhere: the
+iOS slider, the web app's slider, the roll in `generateChain`, the `rewind`
+key on the transition, `suRewind` in both filter defaults, and the Swift
+`Filters.Spins` field plus its two call sites.
 
-**Evidence.** `generateChain` computes `rewind` and stores it in
-`transitions[0].rewind`. Nothing reads it — naming and `chainLanding` both
-read `last.exit.rewind` (grind 2's own exit, driven by the separate Rewind Out
-slider). `transitions` appears in the file only where it's written and in
-comments. So the slider changes nothing in the name, the landing, or the
-signature.
-
-**The question for Jim:** does a rewind on the *transition between* the two
-grinds mean something distinct from a rewind on the exit — and if so, how is
-it named and how does it affect which way you land? That's vocabulary and
-curriculum, so it's his to define before any code is written.
-
-- **If implement:** define the wording and the landing math, then consume
-  `transitions[i].rewind` in `computeChainDisplay` and `chainLanding`. Note it
-  will change chain **signatures**, so already-landed chains would re-key —
-  worth flagging to Jim before doing it.
-- **If remove:** drop the slider row at `FilterSheetView.swift:157` and stop
-  computing `rewind` in `generateChain`. Same note as above about keeping the
-  `suRewind` field in `Filters` for the web app.
-
----
+Old saves that still carry `"suRewind":40` are harmless — `nativeMergeFilters`
+spreads saved over defaults and Swift ignores unknown keys on decode.
 
 ## Open — small, no ruling needed
 

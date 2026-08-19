@@ -130,14 +130,6 @@ struct FilterSheetView: View {
             )
 
             Spacer().frame(height: 18)
-            SheetLabel(text: "Display")
-            ToggleRow(
-                label: "Special Names First",
-                sublabel: "e.g. Soyale, Fishbrain, Savannah",
-                value: $store.filters.specialFirst
-            )
-
-            Spacer().frame(height: 18)
             SheetLabel(text: "In Spins")
             DegreeRangeSlider(minValue: $store.filters.spins.inMin, maxValue: $store.filters.spins.inMax)
             HStack(alignment: .top, spacing: 20) {
@@ -154,8 +146,6 @@ struct FilterSheetView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 10)
             DegreeRangeSlider(minValue: $store.filters.spins.suMin, maxValue: $store.filters.spins.suMax)
-            SliderRow(label: "Rewind", value: $store.filters.spins.suRewind)
-                .padding(.top, 6)
 
             Spacer().frame(height: 14)
             SheetLabel(text: "Out Spins")

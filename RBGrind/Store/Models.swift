@@ -25,7 +25,6 @@ struct Filters: Codable, Equatable {
         var rewindOut: Int
         var suMin: Int
         var suMax: Int
-        var suRewind: Int
     }
 
     struct Sliders: Codable, Equatable {
