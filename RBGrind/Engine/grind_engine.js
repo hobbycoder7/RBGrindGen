@@ -1652,9 +1652,19 @@ function nativeProgDrawer(payloadJSON) {
 // exclusive-state invariant (landing clears working + too-hard for that sig).
 // payload: { action, id, spinKey?, modKey?, lists:{landed,working,skipped}, progSkip:[] }
 function nativeProgAction(payloadJSON) {
-  const P = __parse(payloadJSON, {});
-  let landed = (P.lists && P.lists.landed) || [], working = (P.lists && P.lists.working) || [], skipped = (P.lists && P.lists.skipped) || [];
-  let progSkip = P.progSkip || [];
+  const P = __parse(payloadJSON, null);
+  // A payload that didn't parse — or that arrives without its lists — must NOT
+  // be read as "every list is empty". This is the one mutator that answers with
+  // a full replacement of ALL FOUR lists, so treating missing as empty turns a
+  // single malformed input into a total wipe of the user's history. Every other
+  // native mutator reads P.lists.landed bare and throws, which Swift already
+  // handles as "no result, change nothing"; this one has to say so explicitly.
+  const arr = (x) => Array.isArray(x);
+  if (!P || !P.lists || !arr(P.lists.landed) || !arr(P.lists.working) || !arr(P.lists.skipped) || !arr(P.progSkip)) {
+    return JSON.stringify({ error: 'bad-payload' });
+  }
+  let landed = P.lists.landed, working = P.lists.working, skipped = P.lists.skipped;
+  let progSkip = P.progSkip;
   const node = PROG_BY_ID[P.id];
   if (!node) return JSON.stringify({ landed, working, skipped, progSkip });
   const top = nodeDrawerTop(node);

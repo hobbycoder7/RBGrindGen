@@ -120,14 +120,24 @@ enum GrindIntentLogic {
         var asIntentDialog: IntentDialog { IntentDialog(stringLiteral: text) }
     }
 
+    /// Signature of whatever trick is currently showing, for the engine's
+    /// don't-repeat-the-last-one check — nil when there's nothing real to
+    /// avoid, same rule the Generator screen uses. Without this, Siri could
+    /// hand back the trick it had just spoken whenever the pool was small.
+    @MainActor
+    private static var currentSig: String? {
+        guard let result = AppStore.shared.currentResult, !result.isEmpty else { return nil }
+        return result.sig
+    }
+
     @MainActor
     static func generateDialog() -> Dialog {
-        dialog(forFreshResult: AppStore.shared.generate())
+        dialog(forFreshResult: AppStore.shared.generate(currentSig: currentSig))
     }
 
     @MainActor
     static func switchUpDialog() -> Dialog {
-        dialog(forFreshResult: AppStore.shared.generateSwitchUp())
+        dialog(forFreshResult: AppStore.shared.generateSwitchUp(currentSig: currentSig))
     }
 
     @MainActor
@@ -194,7 +204,8 @@ enum GrindIntentLogic {
         guard store.landedSuggestsNext else {
             return Dialog(text: "\(confirm)!")
         }
-        let nextResult = last.isChain ? store.generateSwitchUp() : store.generate()
+        let nextResult = last.isChain ? store.generateSwitchUp(currentSig: last.sig)
+                                      : store.generate(currentSig: last.sig)
         return dialog(forFreshResult: nextResult, leadIn: "\(confirm)! Next up,")
     }
 
